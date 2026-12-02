@@ -1,4 +1,5 @@
 set -u
+export LC_ALL=C
 
 cd "$(dirname "$0")" || exit 1
 
