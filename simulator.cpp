@@ -1,6 +1,7 @@
 #include "simulator.hpp"
 
 #include <iostream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -14,6 +15,8 @@
 namespace {
 
 const double CREATE_PERIOD_SECONDS = 2.0;
+const double MAINTENANCE_START_SECONDS = 30.0;
+const double MAINTENANCE_PERIOD_SECONDS = 5.0;
 const std::size_t MAX_BLOCKS_SHOWN = 8;
 
 std::unique_ptr<Allocator> makeAllocator(Mechanism mechanism, Disk& disk) {
@@ -40,6 +43,15 @@ std::string blockList(const std::vector<std::size_t>& blocks) {
     if (blocks.size() > shown) out << " ...";
     out << "]";
     return out.str();
+}
+
+std::string describeBlocks(const FileEntry& file) {
+    std::string text = std::to_string(file.blocks.size()) + " bloques " + blockList(file.blocks);
+    if (!file.indexBlocks.empty()) {
+        text += " (+ " + std::to_string(file.indexBlocks.size()) + " de índice " +
+                blockList(file.indexBlocks) + ")";
+    }
+    return text;
 }
 
 std::string timeLabel(double seconds) {
@@ -75,6 +87,11 @@ void Simulator::periodicLoop(double firstTickSeconds, double periodSeconds,
     }
 }
 
+std::map<int, FileEntry>::iterator Simulator::pickRandomFile() {
+    std::uniform_int_distribution<std::size_t> pickIndex(0, files_.size() - 1);
+    return std::next(files_.begin(), static_cast<std::ptrdiff_t>(pickIndex(rng_)));
+}
+
 void Simulator::createFile(double tickSeconds) {
     std::uniform_int_distribution<std::size_t> pickSizeKB(params_.minFileKB, params_.maxFileKB);
     const std::size_t sizeKB = pickSizeKB(rng_);
@@ -100,13 +117,38 @@ void Simulator::createFile(double tickSeconds) {
 
     ++nextFileId_;
     std::cout << timeLabel(tickSeconds) << " CREA archivo " << file.id << " | " << sizeKB << " KB | "
-              << file.blocks.size() << " bloques " << blockList(file.blocks);
-    if (!file.indexBlocks.empty()) {
-        std::cout << " (+ " << file.indexBlocks.size() << " de índice " << blockList(file.indexBlocks)
-                  << ")";
-    }
-    std::cout << "\n";
+              << describeBlocks(file) << "\n";
     files_.emplace(file.id, std::move(file));
+}
+
+void Simulator::deleteRandomFile(double tickSeconds) {
+    if (files_.empty()) return;
+
+    const auto victim = pickRandomFile();
+    const FileEntry& file = victim->second;
+    allocator_->remove(file);
+    std::cout << timeLabel(tickSeconds) << " ELIMINA archivo " << file.id << " | "
+              << file.sizeBytes / 1024 << " KB | libera " << describeBlocks(file) << "\n";
+    files_.erase(victim);
+}
+
+void Simulator::accessRandomFile(double tickSeconds) {
+    if (files_.empty()) return;
+
+    const FileEntry& file = pickRandomFile()->second;
+    std::uniform_int_distribution<std::size_t> pickPosition(0, file.sizeBytes - 1);
+    const std::size_t position = pickPosition(rng_);
+    const std::size_t logicalBlock = position / allocator_->payloadBytes();
+
+    const AccessResult result = allocator_->access(file, logicalBlock);
+    std::cout << timeLabel(tickSeconds) << " ACCESO archivo " << file.id << " | posición "
+              << position << " B | bloque lógico " << logicalBlock;
+    if (!result.ok) {
+        std::cout << " | no se pudo localizar el bloque\n";
+        return;
+    }
+    std::cout << " | bloque físico " << result.physicalBlock << " | " << result.diskAccesses
+              << (result.diskAccesses == 1 ? " acceso" : " accesos") << " a disco\n";
 }
 
 void Simulator::run() {
@@ -118,7 +160,17 @@ void Simulator::run() {
         periodicLoop(CREATE_PERIOD_SECONDS, CREATE_PERIOD_SECONDS,
                      [this](double tick) { createFile(tick); });
     });
+    std::thread deleter([this] {
+        periodicLoop(MAINTENANCE_START_SECONDS, MAINTENANCE_PERIOD_SECONDS,
+                     [this](double tick) { deleteRandomFile(tick); });
+    });
+    std::thread reader([this] {
+        periodicLoop(MAINTENANCE_START_SECONDS, MAINTENANCE_PERIOD_SECONDS,
+                     [this](double tick) { accessRandomFile(tick); });
+    });
     creator.join();
+    deleter.join();
+    reader.join();
 
     std::cout << "\nSimulación terminada.\n";
 }

@@ -23,7 +23,10 @@ private:
     void printHeader() const;
     void periodicLoop(double firstTickSeconds, double periodSeconds,
                       const std::function<void(double)>& action);
+    std::map<int, FileEntry>::iterator pickRandomFile();
     void createFile(double tickSeconds);
+    void deleteRandomFile(double tickSeconds);
+    void accessRandomFile(double tickSeconds);
 
     Params params_;
     Disk disk_;
