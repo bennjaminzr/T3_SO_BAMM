@@ -26,6 +26,8 @@ public:
     void release(std::size_t block);
     void setNext(std::size_t block, long next);
 
+    long findFirstFit(std::size_t count) const;
+
 private:
     std::size_t blockBytes_;
     std::size_t freeCount_;

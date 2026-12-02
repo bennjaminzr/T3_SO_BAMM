@@ -24,3 +24,13 @@ void Disk::release(std::size_t block) {
 void Disk::setNext(std::size_t block, long next) {
     next_[block] = next;
 }
+
+long Disk::findFirstFit(std::size_t count) const {
+    if (count == 0) return NONE;
+    std::size_t run = 0;
+    for (std::size_t i = 0; i < kind_.size(); ++i) {
+        run = (kind_[i] == BlockKind::Free) ? run + 1 : 0;
+        if (run == count) return static_cast<long>(i + 1 - count);
+    }
+    return NONE;
+}
