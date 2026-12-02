@@ -7,6 +7,7 @@
 #include "allocator.hpp"
 #include "contiguous.hpp"
 #include "disk.hpp"
+#include "indexed.hpp"
 #include "linked.hpp"
 #include "params.hpp"
 
@@ -44,8 +45,7 @@ int main(int argc, char** argv) {
     } else if (params.mechanism == Mechanism::Linked) {
         allocator = std::make_unique<LinkedAllocator>(disk);
     } else {
-        std::cout << "Este mecanismo todavía no está implementado.\n";
-        return 0;
+        allocator = std::make_unique<IndexedAllocator>(disk);
     }
 
     const std::size_t sizesKB[] = {params.minFileKB, (params.minFileKB + params.maxFileKB) / 2,
@@ -63,7 +63,12 @@ int main(int argc, char** argv) {
             break;
         }
         std::cout << "Archivo " << file.id << " (" << sizesKB[i] << " KB): " << file.blocks.size()
-                  << " bloques " << blockList(file.blocks) << "\n";
+                  << " bloques " << blockList(file.blocks);
+        if (!file.indexBlocks.empty()) {
+            std::cout << " + " << file.indexBlocks.size() << " de índice "
+                      << blockList(file.indexBlocks);
+        }
+        std::cout << "\n";
         files.push_back(file);
     }
 
