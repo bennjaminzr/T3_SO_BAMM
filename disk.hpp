@@ -29,6 +29,10 @@ public:
     long findFirstFit(std::size_t count) const;
     std::vector<std::size_t> findFreeBlocks(std::size_t count) const;
 
+    std::size_t largestFreeRun() const;
+    std::size_t freeRunCount() const;
+    double externalFragmentation() const;
+
 private:
     std::size_t blockBytes_;
     std::size_t freeCount_;

@@ -6,10 +6,20 @@
 #include <memory>
 #include <mutex>
 #include <random>
+#include <string>
+#include <vector>
 
 #include "allocator.hpp"
 #include "disk.hpp"
 #include "params.hpp"
+
+struct FragmentationSample {
+    double timeSeconds = 0.0;
+    double fragmentation = 0.0;
+    std::size_t freeRuns = 0;
+    std::size_t largestRun = 0;
+    std::size_t freeBlocks = 0;
+};
 
 class Simulator {
 public:
@@ -24,6 +34,7 @@ private:
     void periodicLoop(double firstTickSeconds, double periodSeconds,
                       const std::function<void(double)>& action);
     std::map<int, FileEntry>::iterator pickRandomFile();
+    std::string recordFragmentation(double tickSeconds);
     void createFile(double tickSeconds);
     void deleteRandomFile(double tickSeconds);
     void accessRandomFile(double tickSeconds);
@@ -34,6 +45,7 @@ private:
     std::mt19937 rng_;
     std::map<int, FileEntry> files_;
     int nextFileId_ = 1;
+    std::vector<FragmentationSample> fragmentationSamples_;
 
     std::mutex mutex_;
     std::condition_variable wake_;

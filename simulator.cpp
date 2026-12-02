@@ -1,5 +1,6 @@
 #include "simulator.hpp"
 
+#include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <sstream>
@@ -92,6 +93,23 @@ std::map<int, FileEntry>::iterator Simulator::pickRandomFile() {
     return std::next(files_.begin(), static_cast<std::ptrdiff_t>(pickIndex(rng_)));
 }
 
+std::string Simulator::recordFragmentation(double tickSeconds) {
+    FragmentationSample sample;
+    sample.timeSeconds = tickSeconds;
+    sample.fragmentation = disk_.externalFragmentation();
+    sample.freeRuns = disk_.freeRunCount();
+    sample.largestRun = disk_.largestFreeRun();
+    sample.freeBlocks = disk_.freeBlocks();
+    fragmentationSamples_.push_back(sample);
+
+    std::ostringstream out;
+    out << "       fragmentación externa: " << std::fixed << std::setprecision(1)
+        << sample.fragmentation * 100.0 << "% | " << sample.freeRuns
+        << (sample.freeRuns == 1 ? " hueco" : " huecos") << " | mayor hueco: " << sample.largestRun
+        << " bloques | libres: " << sample.freeBlocks << "\n";
+    return out.str();
+}
+
 void Simulator::createFile(double tickSeconds) {
     std::uniform_int_distribution<std::size_t> pickSizeKB(params_.minFileKB, params_.maxFileKB);
     const std::size_t sizeKB = pickSizeKB(rng_);
@@ -107,8 +125,12 @@ void Simulator::createFile(double tickSeconds) {
         if (status == CreateStatus::NoSpace) {
             std::cout << "no hay espacio suficiente (bloques libres: " << disk_.freeBlocks() << ")\n";
         } else {
+            const std::size_t payload = allocator_->payloadBytes();
+            const std::size_t blocksNeeded = (file.sizeBytes + payload - 1) / payload;
             std::cout << "hay " << disk_.freeBlocks()
-                      << " bloques libres pero ningún hueco contiguo alcanza\n";
+                      << " bloques libres pero ningún hueco contiguo alcanza (mayor hueco: "
+                      << disk_.largestFreeRun() << " bloques, el archivo necesita " << blocksNeeded
+                      << ")\n";
         }
         finished_ = true;
         wake_.notify_all();
@@ -117,7 +139,8 @@ void Simulator::createFile(double tickSeconds) {
 
     ++nextFileId_;
     std::cout << timeLabel(tickSeconds) << " CREA archivo " << file.id << " | " << sizeKB << " KB | "
-              << describeBlocks(file) << "\n";
+              << describeBlocks(file) << "\n"
+              << recordFragmentation(tickSeconds);
     files_.emplace(file.id, std::move(file));
 }
 
@@ -130,6 +153,7 @@ void Simulator::deleteRandomFile(double tickSeconds) {
     std::cout << timeLabel(tickSeconds) << " ELIMINA archivo " << file.id << " | "
               << file.sizeBytes / 1024 << " KB | libera " << describeBlocks(file) << "\n";
     files_.erase(victim);
+    std::cout << recordFragmentation(tickSeconds);
 }
 
 void Simulator::accessRandomFile(double tickSeconds) {

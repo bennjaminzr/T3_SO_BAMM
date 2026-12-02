@@ -44,3 +44,29 @@ std::vector<std::size_t> Disk::findFreeBlocks(std::size_t count) const {
     }
     return found;
 }
+
+std::size_t Disk::largestFreeRun() const {
+    std::size_t run = 0;
+    std::size_t largest = 0;
+    for (BlockKind kind : kind_) {
+        run = (kind == BlockKind::Free) ? run + 1 : 0;
+        if (run > largest) largest = run;
+    }
+    return largest;
+}
+
+std::size_t Disk::freeRunCount() const {
+    std::size_t runs = 0;
+    bool insideFreeRun = false;
+    for (BlockKind kind : kind_) {
+        const bool isFreeBlock = (kind == BlockKind::Free);
+        if (isFreeBlock && !insideFreeRun) ++runs;
+        insideFreeRun = isFreeBlock;
+    }
+    return runs;
+}
+
+double Disk::externalFragmentation() const {
+    if (freeCount_ == 0) return 0.0;
+    return 1.0 - static_cast<double>(largestFreeRun()) / static_cast<double>(freeCount_);
+}
