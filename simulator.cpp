@@ -110,6 +110,42 @@ std::string Simulator::recordFragmentation(double tickSeconds) {
     return out.str();
 }
 
+SimulationStats Simulator::collectStats() const {
+    SimulationStats stats;
+    stats.mechanism = params_.mechanism;
+    stats.endStatus = endStatus_;
+    stats.durationSeconds = endSeconds_;
+    stats.filesCreated = filesCreated_;
+    stats.filesDeleted = filesDeleted_;
+    stats.filesPresent = files_.size();
+    stats.totalBlocks = disk_.totalBlocks();
+    stats.usedBlocks = disk_.usedBlocks();
+    stats.blockSizeBytes = disk_.blockSizeBytes();
+
+    const std::size_t payload = allocator_->payloadBytes();
+    for (const auto& entry : files_) {
+        const FileEntry& file = entry.second;
+        stats.usefulBytes += file.sizeBytes;
+        stats.overheadBytes += file.overheadBytes;
+        stats.internalFragmentationBytes += file.blocks.size() * payload - file.sizeBytes;
+    }
+
+    stats.finalExternalFragmentation = disk_.externalFragmentation();
+    double sum = 0.0;
+    for (const FragmentationSample& sample : fragmentationSamples_) {
+        sum += sample.fragmentation;
+        if (sample.fragmentation > stats.maxExternalFragmentation) {
+            stats.maxExternalFragmentation = sample.fragmentation;
+        }
+    }
+    if (!fragmentationSamples_.empty()) {
+        stats.averageExternalFragmentation = sum / static_cast<double>(fragmentationSamples_.size());
+    }
+
+    stats.access = accessStats_;
+    return stats;
+}
+
 void Simulator::createFile(double tickSeconds) {
     std::uniform_int_distribution<std::size_t> pickSizeKB(params_.minFileKB, params_.maxFileKB);
     const std::size_t sizeKB = pickSizeKB(rng_);
@@ -132,12 +168,15 @@ void Simulator::createFile(double tickSeconds) {
                       << disk_.largestFreeRun() << " bloques, el archivo necesita " << blocksNeeded
                       << ")\n";
         }
+        endStatus_ = status;
+        endSeconds_ = tickSeconds;
         finished_ = true;
         wake_.notify_all();
         return;
     }
 
     ++nextFileId_;
+    ++filesCreated_;
     std::cout << timeLabel(tickSeconds) << " CREA archivo " << file.id << " | " << sizeKB << " KB | "
               << describeBlocks(file) << "\n"
               << recordFragmentation(tickSeconds);
@@ -153,6 +192,7 @@ void Simulator::deleteRandomFile(double tickSeconds) {
     std::cout << timeLabel(tickSeconds) << " ELIMINA archivo " << file.id << " | "
               << file.sizeBytes / 1024 << " KB | libera " << describeBlocks(file) << "\n";
     files_.erase(victim);
+    ++filesDeleted_;
     std::cout << recordFragmentation(tickSeconds);
 }
 
@@ -171,6 +211,7 @@ void Simulator::accessRandomFile(double tickSeconds) {
         std::cout << " | no se pudo localizar el bloque\n";
         return;
     }
+    accessStats_.record(result.diskAccesses);
     std::cout << " | bloque físico " << result.physicalBlock << " | " << result.diskAccesses
               << (result.diskAccesses == 1 ? " acceso" : " accesos") << " a disco\n";
 }
@@ -197,4 +238,5 @@ void Simulator::run() {
     reader.join();
 
     std::cout << "\nSimulación terminada.\n";
+    printStats(collectStats(), std::cout);
 }

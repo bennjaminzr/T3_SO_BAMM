@@ -12,6 +12,7 @@
 #include "allocator.hpp"
 #include "disk.hpp"
 #include "params.hpp"
+#include "stats.hpp"
 
 struct FragmentationSample {
     double timeSeconds = 0.0;
@@ -35,6 +36,7 @@ private:
                       const std::function<void(double)>& action);
     std::map<int, FileEntry>::iterator pickRandomFile();
     std::string recordFragmentation(double tickSeconds);
+    SimulationStats collectStats() const;
     void createFile(double tickSeconds);
     void deleteRandomFile(double tickSeconds);
     void accessRandomFile(double tickSeconds);
@@ -46,6 +48,11 @@ private:
     std::map<int, FileEntry> files_;
     int nextFileId_ = 1;
     std::vector<FragmentationSample> fragmentationSamples_;
+    std::size_t filesCreated_ = 0;
+    std::size_t filesDeleted_ = 0;
+    AccessStats accessStats_;
+    CreateStatus endStatus_ = CreateStatus::Ok;
+    double endSeconds_ = 0.0;
 
     std::mutex mutex_;
     std::condition_variable wake_;
