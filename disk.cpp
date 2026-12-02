@@ -34,3 +34,13 @@ long Disk::findFirstFit(std::size_t count) const {
     }
     return NONE;
 }
+
+std::vector<std::size_t> Disk::findFreeBlocks(std::size_t count) const {
+    std::vector<std::size_t> found;
+    if (count > freeCount_) return found;
+    found.reserve(count);
+    for (std::size_t i = 0; i < kind_.size() && found.size() < count; ++i) {
+        if (kind_[i] == BlockKind::Free) found.push_back(i);
+    }
+    return found;
+}

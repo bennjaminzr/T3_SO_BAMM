@@ -4,6 +4,8 @@
 
 #include "disk.hpp"
 
+constexpr std::size_t POINTER_BYTES = 4;
+
 struct FileEntry {
     int id = 0;
     std::size_t sizeBytes = 0;
